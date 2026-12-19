@@ -2,7 +2,7 @@ from django.db import models
 
 # Create your models here.
 from django.conf import settings
-
+from django.core.exceptions import ValidationError
 
 
 class Doctor(models.Model):
@@ -40,3 +40,61 @@ class Patient(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}"
+
+
+    
+class Appointment(models.Model):
+    class Status(models.TextChoices):
+        SCHEDULED = "SCHEDULED", "Scheduled"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="appointments"
+    )
+    doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="appointments"
+    )
+    start_time = models.DateTimeField()
+    end_time = models.DateTimeField()
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.SCHEDULED
+    )
+    reason = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_time"]
+        indexes = [
+            models.Index(fields=["doctor", "start_time"]),
+        ]
+
+
+
+        
+    def clean(self):
+        if self.start_time and self.end_time:
+            if self.end_time <= self.start_time:
+                raise ValidationError("End time must be after start time.")
+
+            if self.status != self.Status.CANCELLED:
+                overlapping = Appointment.objects.filter(
+                    doctor=self.doctor,
+                    start_time__lt=self.end_time,
+                    end_time__gt=self.start_time,
+                ).exclude(status=self.Status.CANCELLED)
+
+                if self.pk:
+                    overlapping = overlapping.exclude(pk=self.pk)
+
+                if overlapping.exists():
+                    raise ValidationError(
+                        "This doctor already has an appointment in this time slot."
+                    )
+
+    def __str__(self):
+        return f"{self.patient} with {self.doctor} at {self.start_time:%Y-%m-%d %H:%M}"
+
+
+
