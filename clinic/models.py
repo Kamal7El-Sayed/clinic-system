@@ -98,3 +98,51 @@ class Appointment(models.Model):
 
 
 
+class Visit(models.Model):
+    appointment = models.OneToOneField(
+        Appointment, on_delete=models.PROTECT, related_name="visit"
+    )
+    diagnosis = models.TextField()
+    treatment = models.TextField(blank=True)
+    prescription = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def clean(self):
+        if self.appointment_id and self.appointment.status == Appointment.Status.CANCELLED:
+            raise ValidationError("Cannot create a visit for a cancelled appointment.")
+
+    def __str__(self):
+        return f"Visit for {self.appointment}"
+
+
+class Invoice(models.Model):
+    class PaymentStatus(models.TextChoices):
+        UNPAID = "UNPAID", "Unpaid"
+        PAID = "PAID", "Paid"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    visit = models.OneToOneField(
+        Visit, on_delete=models.PROTECT, related_name="invoice"
+    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    payment_status = models.CharField(
+        max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.UNPAID
+    )
+    issued_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-issued_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gte=0),
+                name="invoice_amount_non_negative",
+            )
+        ]
+
+    def __str__(self):
+        return f"Invoice #{self.pk} - {self.amount} ({self.payment_status})"
