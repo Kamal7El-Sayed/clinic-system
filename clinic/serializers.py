@@ -1,6 +1,8 @@
 from rest_framework import serializers
-from .models import Doctor, Patient, Appointment, Visit
+from .models import Doctor, Patient, Appointment, Visit, Invoice
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
+
 
 
 
@@ -74,3 +76,29 @@ class VisitSerializer(serializers.ModelSerializer):
                 "Cannot create a visit for a cancelled appointment."
             )
         return appointment
+
+
+
+
+class InvoiceSerializer(serializers.ModelSerializer):
+    patient_name = serializers.StringRelatedField(source="visit.appointment.patient")
+
+    class Meta:
+        model = Invoice
+        fields = (
+            "id", "visit", "patient_name", "amount",
+            "payment_status", "issued_at", "paid_at",
+        )
+        read_only_fields = ("paid_at",)
+        extra_kwargs = {"amount": {"min_value": 0}}
+
+    def validate(self, attrs):
+        status = attrs.get("payment_status")
+
+        if status == Invoice.PaymentStatus.PAID:
+            if not (self.instance and self.instance.paid_at):
+                attrs["paid_at"] = timezone.now()
+        elif status:
+            attrs["paid_at"] = None
+
+        return attrs

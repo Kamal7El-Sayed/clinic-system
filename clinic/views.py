@@ -3,8 +3,8 @@ from django.shortcuts import render
 # Create your views here.
 from rest_framework import viewsets
 
-from .models import Doctor, Patient, Appointment, Visit
-from .serializers import DoctorSerializer, PatientSerializer, AppointmentSerializer, VisitSerializer
+from .models import Doctor, Patient, Appointment, Visit, Invoice
+from .serializers import DoctorSerializer, PatientSerializer, AppointmentSerializer, VisitSerializer, InvoiceSerializer
 
 
 
@@ -32,3 +32,7 @@ class VisitViewSet(viewsets.ModelViewSet):
         "appointment__patient", "appointment__doctor__user"
     )
     serializer_class = VisitSerializer
+
+class InvoiceViewSet(viewsets.ModelViewSet):
+    queryset = Invoice.objects.select_related("visit__appointment__patient")
+    serializer_class = InvoiceSerializer
