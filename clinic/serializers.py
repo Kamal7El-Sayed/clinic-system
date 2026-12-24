@@ -1,5 +1,8 @@
 from rest_framework import serializers
-from .models import Doctor, Patient
+from .models import Doctor, Patient, Appointment
+from django.core.exceptions import ValidationError as DjangoValidationError
+
+
 
 
 class PatientSerializer(serializers.ModelSerializer):
@@ -21,3 +24,33 @@ class DoctorSerializer(serializers.ModelSerializer):
             "id", "user", "username", "full_name",
             "specialty", "license_number", "consultation_fee",
         )
+
+
+
+
+class AppointmentSerializer(serializers.ModelSerializer):
+    patient_name = serializers.StringRelatedField(source="patient")
+    doctor_name = serializers.StringRelatedField(source="doctor")
+
+    class Meta:
+        model = Appointment
+        fields = (
+            "id", "patient", "patient_name", "doctor", "doctor_name",
+            "start_time", "end_time", "status", "reason", "created_at",
+        )
+
+    def validate(self, attrs):
+        # نسخة مؤقتة من الميعاد، مش بتتحفظ
+        appointment = Appointment(pk=self.instance.pk if self.instance else None)
+
+        for field in ("patient", "doctor", "start_time", "end_time", "status"):
+            value = attrs.get(field, getattr(self.instance, field, None))
+            if value is not None:
+                setattr(appointment, field, value)
+
+        try:
+            appointment.clean()
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({"non_field_errors": e.messages})
+
+        return attrs
