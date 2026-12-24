@@ -1,7 +1,6 @@
 from rest_framework import serializers
-from .models import Doctor, Patient, Appointment
+from .models import Doctor, Patient, Appointment, Visit
 from django.core.exceptions import ValidationError as DjangoValidationError
-
 
 
 
@@ -54,3 +53,24 @@ class AppointmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"non_field_errors": e.messages})
 
         return attrs
+
+
+
+
+class VisitSerializer(serializers.ModelSerializer):
+    patient_name = serializers.StringRelatedField(source="appointment.patient")
+    doctor_name = serializers.StringRelatedField(source="appointment.doctor")
+
+    class Meta:
+        model = Visit
+        fields = (
+            "id", "appointment", "patient_name", "doctor_name",
+            "diagnosis", "treatment", "prescription", "notes", "created_at",
+        )
+
+    def validate_appointment(self, appointment):
+        if appointment.status == Appointment.Status.CANCELLED:
+            raise serializers.ValidationError(
+                "Cannot create a visit for a cancelled appointment."
+            )
+        return appointment
